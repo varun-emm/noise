@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Ruler">
+<meta name="theme-color" content="#151618">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Ruler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&amp;family=Barlow+Semi+Condensed:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: the whole screen is a satin-steel rule. Metric scale etched on the left edge,
+     inch scale on the right, a red hairline slides over both, and a machined plate at the
+     foot carries the reading. Dark theme is the black-chrome version of the same rule. */
+  --steel: #d2d6d8;
+  --steel-sheen: #e7eaeb;
+  --brush: rgba(255, 255, 255, .16);
+  --plate: #eff1f2;
+  --plate-shadow: 0 12px 26px -14px rgba(0, 0, 0, .40);
+  --ink: #14181b;
+  --ink-soft: #4a535a;
+  --hair: #d61f2b;
+  --rule-line: rgba(20, 24, 27, .24);
+  --glass: rgba(255, 255, 255, .20);
+  --ok: #17754a;
+  --warn: #975700;
+  --font-display: "Barlow Condensed", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Barlow Semi Condensed", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif;
+  --edge: 58px;   /* width of each etched scale */
+  --datum: 26px;  /* distance from the top of the page to the zero line */
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --steel: #16181a;
+    --steel-sheen: #22262a;
+    --brush: rgba(255, 255, 255, .028);
+    --plate: #25292c;
+    --plate-shadow: 0 12px 26px -14px rgba(0, 0, 0, .9);
+    --ink: #f1f3f3;
+    --ink-soft: #a9b1b6;
+    --hair: #ff5a60;
+    --rule-line: rgba(241, 243, 243, .24);
+    --glass: rgba(255, 255, 255, .05);
+    --ok: #5fd39b;
+    --warn: #f2b655;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --steel: #16181a;
+  --steel-sheen: #22262a;
+  --brush: rgba(255, 255, 255, .028);
+  --plate: #25292c;
+  --plate-shadow: 0 12px 26px -14px rgba(0, 0, 0, .9);
+  --ink: #f1f3f3;
+  --ink-soft: #a9b1b6;
+  --hair: #ff5a60;
+  --rule-line: rgba(241, 243, 243, .24);
+  --glass: rgba(255, 255, 255, .05);
+  --ok: #5fd39b;
+  --warn: #f2b655;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  overflow: hidden;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  background-color: var(--steel);
+  overscroll-behavior: none;
+  background-color: var(--steel);
+  background-image:
+    repeating-linear-gradient(90deg, var(--brush) 0 1px, transparent 1px 3px),
+    linear-gradient(90deg, var(--steel) 0%, var(--steel-sheen) 44%, var(--steel) 100%);
+  color: var(--ink);
+  font: 400 14px/1.35 var(--font-body);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Status bar strip when launched from the Home Screen: dark, so its white text stays readable */
+body::before {
+  content: "";
+  position: fixed;
+  left: 0; right: 0; top: 0;
+  height: env(safe-area-inset-top);
+  background: #151618;
+  z-index: 20;
+}
+p { margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--hair); outline-offset: 2px; }
+
+/* The rule */
+.rule {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: ns-resize;
+}
+#scale { position: absolute; left: 0; top: 0; }
+.unit {
+  position: absolute;
+  top: 7px;
+  font: 600 11px/1 var(--font-display);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.unit-l { left: 8px; }
+.unit-r { right: 6px; }
+
+.how {
+  position: absolute;
+  left: var(--edge);
+  right: var(--edge);
+  top: calc(var(--datum) + 9px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 340px;
+  margin-inline: auto;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.how .zero {
+  font: 600 11px/1 var(--font-display);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.how .zoomwarn { color: var(--warn); font-weight: 500; }
+.is-cal .how .tip { display: none; }
+
+/* The sliding hairline */
+.cursor {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 0;
+  z-index: 4;
+  pointer-events: none;
+  outline: none;
+  will-change: transform;
+}
+.cursor::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0;
+  top: -18px;
+  height: 37px;
+  background: var(--glass);
+  border-block: 1px solid var(--rule-line);
+}
+.cursor:focus-visible::before { border-block: 2px solid var(--hair); }
+.hair { position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--hair); }
+
+/* The plate */
+.plate {
+  position: absolute;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: 12px;
+  z-index: 3;
+  max-width: 340px;
+  max-height: calc(100% - var(--datum) - 20px);
+  margin: 0 auto;
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden auto;
+  background: var(--plate);
+  border: 1px solid var(--rule-line);
+  border-radius: 5px;
+  box-shadow: var(--plate-shadow);
+  cursor: default;
+}
+.reading { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+.value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: .86;
+}
+.num { font-size: clamp(44px, 16vw, 66px); font-variant-numeric: tabular-nums; }
+.mm { font-size: 22px; color: var(--ink-soft); }
+.nudge { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.step {
+  width: 44px; height: 32px;
+  display: grid; place-items: center;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--rule-line);
+  border-radius: 4px;
+}
+.step:active { background: var(--ink); color: var(--plate); }
+.alt {
+  display: flex;
+  gap: 16px;
+  font: 500 15px/1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+.is-cal .num { font-size: 38px; }
+.is-cal .nudge { flex-direction: row; }
+
+.info, .cal {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-line);
+}
+.status { display: flex; align-items: baseline; gap: 8px; font-weight: 500; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.status[data-level="warn"] { color: var(--warn); }
+.status[data-level="warn"] .dot { background: var(--warn); border-radius: 1px; transform: rotate(45deg); }
+.stamp {
+  font: 600 11px/1.2 var(--font-display);
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.btn {
+  height: 42px;
+  padding: 0 12px;
+  background: transparent;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  font: 600 15px/1 var(--font-display);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.btn.primary { background: var(--ink); color: var(--plate); }
+.row { display: flex; gap: 8px; }
+.row .btn:last-child { flex: 1; }
+.home {
+  flex: none;
+  width: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+/* Calibration */
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.tabs button {
+  height: 36px;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  font: 600 13px/1 var(--font-display);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--plate); }
+.pane { display: flex; flex-direction: column; gap: 8px; }
+.note { font-size: 13px; color: var(--ink-soft); }
+.refs { display: flex; flex-direction: column; }
+.ref {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  border-top: 1px solid var(--rule-line);
+  font-weight: 500;
+}
+.ref input[type="radio"] { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.ref:has(input:disabled) { opacity: .45; }
+.len {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+input[type="number"] {
+  width: 68px; height: 32px;
+  padding: 0 6px;
+  background: transparent;
+  border: 1px solid var(--rule-line);
+  border-radius: 4px;
+  color: var(--ink);
+  font: 500 16px/1 var(--font-body);
+  text-align: right;
+}
+.field { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.field input { width: 86px; }
+.msg { font-size: 13px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.msg:empty { display: none; }
+.msg[data-level="warn"] { color: var(--warn); font-weight: 500; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.link {
+  align-self: flex-start;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  color: var(--ink-soft);
+  font: 500 13px/1.2 var(--font-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A phone on its side has no room for the rule */
+.turn { display: none; }
+@media (orientation: landscape) and (max-height: 480px) and (pointer: coarse) {
+  .turn {
+    position: absolute; inset: 0; z-index: 10;
+    display: grid; place-items: center;
+    padding: 24px;
+    background: var(--steel);
+    font: 600 20px/1.2 var(--font-display);
+    letter-spacing: .04em;
+    text-align: center;
+  }
+}
+</style>
+</head>
+<body>
+<main class="rule" id="stage">
+  <canvas id="scale" aria-hidden="true"></canvas>
+  <span class="unit unit-l" aria-hidden="true">cm</span>
+  <span class="unit unit-r" aria-hidden="true">inch</span>
+
+  <div class="how">
+    <p class="zero">Zero</p>
+    <p class="tip">Rest one end of the object on this line. Tap or drag to bring the red line to the other end.</p>
+    <p class="zoomwarn" id="zoomwarn" hidden>Zoomed in. Pinch back to normal size or the readings will be off.</p>
+  </div>
+
+  <div class="cursor" id="cursor" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Measuring line" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+    <span class="hair" id="hair"></span>
+  </div>
+
+  <form class="plate" id="plate" novalidate>
+    <div class="reading">
+      <div class="value"><span class="num" id="mm">50.0</span><span class="mm">mm</span></div>
+      <div class="nudge">
+        <button type="button" class="step" id="up" aria-label="Move the line up a touch">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 10.5 8 5.5l5 5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        </button>
+        <button type="button" class="step" id="down" aria-label="Move the line down a touch">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 5.5 8 10.5l5-5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        </button>
+      </div>
+    </div>
+    <p class="alt"><span id="cm">5.00 cm</span><span id="inch">1.97 in</span></p>
+
+    <div class="info" id="info">
+      <p class="status" id="status" data-level="ok"><span class="dot" aria-hidden="true"></span><span id="statusText">Reading your screen</span></p>
+      <p class="stamp" id="stamp"></p>
+      <div class="row">
+        <a class="btn home" href="./" aria-label="Back to all tools">
+          <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><g fill="currentColor"><rect x="1.5" y="1.5" width="6.2" height="6.2" rx="1.6"/><rect x="10.3" y="1.5" width="6.2" height="6.2" rx="1.6"/><rect x="1.5" y="10.3" width="6.2" height="6.2" rx="1.6"/><rect x="10.3" y="10.3" width="6.2" height="6.2" rx="1.6"/></g></svg>
+        </a>
+        <button type="button" class="btn" id="calibrate">Calibrate</button>
+      </div>
+    </div>
+
+    <div class="cal" id="cal" hidden>
+      <div class="tabs" role="tablist" aria-label="Calibration method">
+        <button type="button" role="tab" id="tabCard" aria-controls="paneCard" aria-selected="true">Match a card</button>
+        <button type="button" role="tab" id="tabSize" aria-controls="paneSize" aria-selected="false">Screen size</button>
+      </div>
+
+      <div class="pane" id="paneCard" role="tabpanel" aria-labelledby="tabCard">
+        <p class="note">Rest one end of a card on the zero line and bring the red line to its other end. Bank, PAN and licence cards are all the same size.</p>
+        <div class="refs" role="radiogroup" aria-label="Length you are matching">
+          <label class="ref"><input type="radio" name="ref" id="refLong" value="85.6" checked><span>Long side</span><span class="len">85.6 mm</span></label>
+          <label class="ref"><input type="radio" name="ref" id="refShort" value="53.98"><span>Short side</span><span class="len">54.0 mm</span></label>
+          <label class="ref"><input type="radio" name="ref" id="refOther" value="other"><span>Other</span><span class="len"><input type="number" id="otherMm" inputmode="decimal" min="5" max="400" step="0.1" value="100" aria-label="Other length in millimetres">mm</span></label>
+        </div>
+      </div>
+
+      <div class="pane" id="paneSize" role="tabpanel" aria-labelledby="tabSize" hidden>
+        <p class="note">Type the screen diagonal from your phone's specs. With the <span id="resEcho"></span> pixels detected, that fixes the scale.</p>
+        <label class="field" for="diag"><span>Diagonal</span><input type="number" id="diag" inputmode="decimal" min="3" max="40" step="0.01" placeholder="6.7"><span>inches</span></label>
+      </div>
+
+      <p class="msg" id="msg" role="status"></p>
+      <div class="actions">
+        <button type="submit" class="btn primary" id="save">Save</button>
+        <button type="button" class="btn" id="cancel">Cancel</button>
+      </div>
+      <button type="button" class="link" id="reset" hidden>Go back to the detected scale</button>
+    </div>
+  </form>
+
+  <div class="turn"><p>Hold the phone upright. The rule runs along its long edge.</p></div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const root = document.documentElement;
+  const stage = $('stage'), canvas = $('scale'), ctx = canvas.getContext('2d');
+  const cursor = $('cursor'), hair = $('hair');
+  const DATUM = parseFloat(getComputedStyle(root).getPropertyValue('--datum')) || 26;
+  const FONT = '"Barlow Condensed", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif';
+  const STORE = 'phone-screen-ruler.scale.v1';
+  const CARD_LONG = 85.6, CARD_SHORT = 53.98;   // ISO/IEC 7810 ID-1
+
+  /* ---------- what the screen reports ---------- */
+  let scr;
+  function readScreen() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.min(screen.width, screen.height), h = Math.max(screen.width, screen.height);
+    scr = {
+      w, h, dpr,
+      diag: Math.hypot(w, h),
+      physW: Math.round(w * dpr), physH: Math.round(h * dpr),
+      key: w + 'x' + h + '@' + Math.round(dpr),
+      sig: w + 'x' + h + '@' + (+dpr.toFixed(3))
+    };
+  }
+
+  /* iPhones report one of a handful of screen sizes, and each maps to a known panel.
+     Value: [page pixels per inch, description, caution]. */
+  const IPHONE = {
+    '430x932@3': [460 / 3, 'a 6.7″ iPhone at 460 ppi'],   // 14 Pro Max, 15 Plus, 15 Pro Max, 16 Plus
+    '440x956@3': [460 / 3, 'a 6.9″ iPhone at 460 ppi'],   // 16 Pro Max, 17 Pro Max
+    '402x874@3': [460 / 3, 'a 6.3″ iPhone at 460 ppi'],   // 16 Pro, 17, 17 Pro
+    '420x912@3': [460 / 3, 'a 6.5″ iPhone at 460 ppi'],   // Air
+    '393x852@3': [460 / 3, 'a 6.1″ iPhone at 460 ppi'],   // 14 Pro, 15, 15 Pro, 16
+    '390x844@3': [460 / 3, 'a 6.1″ iPhone at 460 ppi'],   // 12, 13, 14, 16e
+    '428x926@3': [458 / 3, 'a 6.7″ iPhone at 458 ppi'],   // 12 Pro Max, 13 Pro Max, 14 Plus
+    '414x896@3': [458 / 3, 'a 6.5″ iPhone at 458 ppi'],   // XS Max, 11 Pro Max
+    '414x896@2': [326 / 2, 'a 6.1″ iPhone at 326 ppi'],   // XR, 11
+    '414x736@3': [153.5, 'a 5.5″ iPhone Plus'],           // 6 Plus to 8 Plus
+    '375x667@2': [326 / 2, 'a 4.7″ iPhone at 326 ppi'],   // 6 to 8, SE 2 and 3
+    '320x568@2': [326 / 2, 'a 4″ iPhone at 326 ppi'],     // 5s, SE 1
+    '375x812@3': [458 / 3, '', 'Set for iPhone X, XS or 11 Pro. On any other iPhone, calibrate.'],
+    '320x693@3': [125.4, '', 'Display Zoom looks switched on. Calibrate before you trust this.']
+  };
+  /* Android phones name their model; these are the ones with a known screen diagonal (inches). */
+  const PIXEL = {
+    'Pixel 6': 6.4, 'Pixel 6 Pro': 6.7, 'Pixel 6a': 6.1, 'Pixel 7': 6.3, 'Pixel 7 Pro': 6.7, 'Pixel 7a': 6.1,
+    'Pixel 8': 6.2, 'Pixel 8 Pro': 6.7, 'Pixel 8a': 6.1, 'Pixel 9': 6.3, 'Pixel 9 Pro': 6.3, 'Pixel 9 Pro XL': 6.8,
+    'Pixel 9a': 6.3, 'Pixel 10': 6.3, 'Pixel 10 Pro': 6.3, 'Pixel 10 Pro XL': 6.8
+  };
+  const GALAXY = {
+    'SM-G991': [6.2, 'Galaxy S21'], 'SM-G996': [6.7, 'Galaxy S21+'], 'SM-G998': [6.8, 'Galaxy S21 Ultra'],
+    'SM-S901': [6.1, 'Galaxy S22'], 'SM-S906': [6.6, 'Galaxy S22+'], 'SM-S908': [6.8, 'Galaxy S22 Ultra'],
+    'SM-S911': [6.1, 'Galaxy S23'], 'SM-S916': [6.6, 'Galaxy S23+'], 'SM-S918': [6.8, 'Galaxy S23 Ultra'],
+    'SM-S921': [6.2, 'Galaxy S24'], 'SM-S926': [6.7, 'Galaxy S24+'], 'SM-S928': [6.8, 'Galaxy S24 Ultra'],
+    'SM-S931': [6.2, 'Galaxy S25'], 'SM-S936': [6.7, 'Galaxy S25+'], 'SM-S938': [6.9, 'Galaxy S25 Ultra']
+  };
+
+  function androidModel() {
+    const m = navigator.userAgent.match(/Android [^;)]*;\s*([^;)]+?)(?:\s+Build\/[^;)]*)?[;)]/);
+    const model = m ? m[1].trim() : '';
+    return /^(K|wv|Mobile|Tablet)$/i.test(model) || /^[a-z]{2}[-_][a-z]{2}$/i.test(model) ? '' : model;
+  }
+
+  let hintedModel = '';
+  function detect() {
+    const ua = navigator.userAgent;
+    const touch = navigator.maxTouchPoints > 1;
+    const perMm = ppi => ppi / 25.4;
+    const fromDiag = inches => scr.diag / inches / 25.4;
+    const hit = IPHONE[scr.key];
+    if (/iPhone|iPod/.test(ua) || (hit && touch && /Macintosh|iPad/.test(ua))) {
+      if (hit) return { pxPerMm: perMm(hit[0]), kind: 'model', detail: hit[1], note: hit[2] };
+      return { pxPerMm: perMm(scr.dpr >= 2.5 ? 460 / 3 : 163), kind: 'model', detail: "this iPhone's display" };
+    }
+    if (/Android/.test(ua)) {
+      const model = hintedModel || androidModel();
+      if (PIXEL[model]) return { pxPerMm: fromDiag(PIXEL[model]), kind: 'model', detail: 'the ' + model + ' (' + PIXEL[model] + '″)' };
+      const g = GALAXY[model.slice(0, 7)];
+      if (g) return { pxPerMm: fromDiag(g[0]), kind: 'model', detail: 'the ' + g[1] + ' (' + g[0] + '″)' };
+      return { pxPerMm: fromDiag(6.5), kind: 'guess' };
+    }
+    if (/iPad/.test(ua) || (touch && /Macintosh/.test(ua))) return { pxPerMm: perMm(132), kind: 'guess' };
+    if (/Mobi/.test(ua)) return { pxPerMm: fromDiag(6.5), kind: 'guess' };
+    return { pxPerMm: perMm(96), kind: 'guess' };
+  }
+
+  /* ---------- state ---------- */
+  let pxPerMm = 6, src = { kind: 'guess' };   // the scale in use, and where it came from
+  let mode = 'measure';                        // 'measure' | 'card' | 'size'
+  let draft = null;                            // scale being tried while calibrating
+  let refMm = CARD_LONG;
+  let y = 0;                                   // hairline distance below zero, in page pixels
+  let W = 0, H = 0, touched = false;
+
+  const scale = () => (mode !== 'measure' && draft) || pxPerMm;
+  const maxY = () => Math.max(0, H - DATUM - 1);
+  const clampY = v => Math.min(maxY(), Math.max(0, v));
+
+  function loadSaved() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE) || 'null');
+      if (s && s.sig === scr.sig && s.pxPerMm > 2 && s.pxPerMm < 14) return s;
+    } catch (e) { /* storage unavailable: detection still works */ }
+    return null;
+  }
+  function chooseScale() {
+    const saved = loadSaved();
+    if (saved) { pxPerMm = saved.pxPerMm; src = { kind: saved.kind, detail: saved.detail, saved: true }; }
+    else { src = detect(); pxPerMm = src.pxPerMm; }
+  }
+
+  /* ---------- drawing ---------- */
+  function draw() {
+    const dpr = scr.dpr;
+    const cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw; canvas.height = ch;
+      canvas.style.width = cw / dpr + 'px'; canvas.style.height = ch / dpr + 'px';
+    }
+    ctx.clearRect(0, 0, cw, ch);
+    const k = scale() * dpr;                              // device pixels per millimetre
+    const y0 = DATUM * dpr;
+    const t = Math.max(1, Math.round(dpr * 0.75));        // etched line thickness
+    const line = (x, yy, len) => ctx.fillRect(x, Math.round(yy - t / 2), len, t);
+    ctx.fillStyle = getComputedStyle(root).getPropertyValue('--ink').trim() || '#14181b';
+    ctx.font = '500 ' + Math.round(18 * dpr) + 'px ' + FONT;
+    ctx.textBaseline = 'middle';
+
+    line(0, y0, cw);                                      // zero, across the full width
+
+    ctx.textAlign = 'left';                               // millimetres down the left edge
+    for (let mm = 1, yy = y0 + k; yy < ch; mm++, yy = y0 + mm * k) {
+      const len = mm % 10 === 0 ? 26 : mm % 5 === 0 ? 17 : 10;
+      line(0, yy, Math.round(len * dpr));
+      if (mm % 10 === 0) ctx.fillText(String(mm / 10), Math.round(32 * dpr), yy + dpr);
+    }
+
+    ctx.textAlign = 'right';                              // sixteenths of an inch down the right edge
+    const ki = k * 25.4 / 16;
+    for (let i = 1, yy = y0 + ki; yy < ch; i++, yy = y0 + i * ki) {
+      const len = i % 16 === 0 ? 26 : i % 8 === 0 ? 20 : i % 4 === 0 ? 15 : i % 2 === 0 ? 11 : 7;
+      const L = Math.round(len * dpr);
+      line(cw - L, yy, L);
+      if (i % 16 === 0) ctx.fillText(String(i / 16), cw - Math.round(32 * dpr), yy + dpr);
+    }
+  }
+
+  function render() {
+    const s = scale();
+    const mm = mode === 'card' && refMm > 0 ? refMm : y / s;
+    const T = Math.max(1, Math.round(scr.dpr));           // hairline thickness, device pixels
+    const top = Math.round((DATUM + y) * scr.dpr - T / 2) / scr.dpr;
+    cursor.style.transform = 'translate3d(0,' + top + 'px,0)';
+    hair.style.height = T / scr.dpr + 'px';
+    $('mm').textContent = mm.toFixed(1);
+    $('cm').textContent = (mm / 10).toFixed(2) + ' cm';
+    $('inch').textContent = (mm / 25.4).toFixed(2) + ' in';
+    cursor.setAttribute('aria-valuenow', mm.toFixed(1));
+    cursor.setAttribute('aria-valuemax', (maxY() / s).toFixed(1));
+    cursor.setAttribute('aria-valuetext', mm.toFixed(1) + ' millimetres');
+  }
+
+  let raf = 0, needDraw = false;
+  function schedule(redraw) {
+    needDraw = needDraw || redraw;
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      if (needDraw) { needDraw = false; draw(); }
+      render();
+    });
+  }
+
+  function describe() {
+    let text, level = 'ok', action = 'Recalibrate';
+    if (src.kind === 'card') text = src.detail ? 'Calibrated against a ' + src.detail + ' mm object' : 'Calibrated against a card';
+    else if (src.kind === 'size') text = 'Scale set from a ' + src.detail + '″ screen';
+    else if (src.kind === 'model' && !src.note) { text = 'Scale set for ' + src.detail; action = 'Calibrate'; }
+    else { text = src.note || 'Rough guess. Calibrate before you trust it.'; level = 'warn'; action = 'Calibrate'; }
+    $('status').dataset.level = level;
+    $('statusText').textContent = text;
+    $('stamp').textContent = scr.physW + ' × ' + scr.physH + ' px · ' + Math.round(pxPerMm * 25.4 * scr.dpr) + ' ppi';
+    $('resEcho').textContent = scr.physW + ' × ' + scr.physH;
+    $('calibrate').textContent = action;
+    $('calibrate').classList.toggle('primary', level === 'warn');
+  }
+
+  /* ---------- moving the line ---------- */
+  function moveTo(v) {
+    touched = true;
+    y = clampY(v);
+    if (mode === 'card' && refMm > 0 && y > 20) { draft = y / refMm; schedule(true); }
+    else schedule(false);
+  }
+  const nudge = dir => moveTo(y + dir * (mode === 'card' ? 1 / scr.dpr : 0.1 * scale()));
+
+  let drag = null;
+  stage.addEventListener('pointerdown', e => {
+    if (drag || e.target.closest('button, input, label, a') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const active = document.activeElement;
+    if (active && active.tagName === 'INPUT') active.blur();
+    drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, start: y, t: performance.now(), moved: 0, onPlate: !!e.target.closest('.plate') };
+    try { stage.setPointerCapture(e.pointerId); } catch (err) { /* capture is a nicety */ }
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = e.clientY - drag.y0;
+    drag.moved = Math.max(drag.moved, Math.abs(d), Math.abs(e.clientX - drag.x0));
+    moveTo(drag.start + d);
+  });
+  const endDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const tap = e.type === 'pointerup' && drag.moved < 6 && performance.now() - drag.t < 300 && !drag.onPlate;
+    if (tap) moveTo(e.clientY - stage.getBoundingClientRect().top - DATUM);
+    drag = null;
+  };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+
+  $('up').addEventListener('click', () => nudge(-1));
+  $('down').addEventListener('click', () => nudge(1));
+  cursor.addEventListener('keydown', e => {
+    const steps = { ArrowUp: -1, ArrowDown: 1, PageUp: -10, PageDown: 10 };
+    if (e.key in steps) { nudge(steps[e.key]); e.preventDefault(); }
+    else if (e.key === 'Home') { moveTo(0); e.preventDefault(); }
+    else if (e.key === 'End') { moveTo(maxY()); e.preventDefault(); }
+  });
+
+  /* ---------- calibration ---------- */
+  function setMsg(text, level) { $('msg').textContent = text || ''; $('msg').dataset.level = level || ''; }
+
+  function pickRef() {
+    const v = document.querySelector('input[name="ref"]:checked').value;
+    refMm = v === 'other' ? parseFloat($('otherMm').value) : parseFloat(v);
+    if (!(refMm > 0)) { schedule(false); return; }
+    y = clampY(refMm * (draft || pxPerMm));
+    draft = y > 20 ? y / refMm : draft;
+    schedule(true);
+  }
+  function applyDiag() {
+    const inches = parseFloat($('diag').value);
+    if (inches >= 3 && inches <= 40) {
+      draft = scr.diag / inches / 25.4;
+      setMsg(draft.toFixed(2) + ' px per mm, ' + Math.round(draft * 25.4 * scr.dpr) + ' ppi');
+    } else { draft = pxPerMm; setMsg(''); }
+    schedule(true);
+  }
+  function selectTab(which) {
+    mode = which;
+    const card = which === 'card';
+    $('tabCard').setAttribute('aria-selected', String(card));
+    $('tabSize').setAttribute('aria-selected', String(!card));
+    $('paneCard').hidden = !card;
+    $('paneSize').hidden = card;
+    setMsg('');
+    if (card) pickRef(); else applyDiag();
+  }
+  function openCal() {
+    draft = pxPerMm;
+    stage.classList.add('is-cal');
+    $('info').hidden = true;
+    $('cal').hidden = false;
+    $('reset').hidden = !src.saved;
+    const longFits = CARD_LONG * pxPerMm * 1.12 < maxY();
+    $('refLong').disabled = !longFits;
+    if (!longFits && $('refLong').checked) $('refShort').checked = true;
+    selectTab('card');
+  }
+  function closeCal() {
+    mode = 'measure'; draft = null;
+    stage.classList.remove('is-cal');
+    $('cal').hidden = true;
+    $('info').hidden = false;
+    describe();
+    schedule(true);
+  }
+
+  $('calibrate').addEventListener('click', openCal);
+  $('cancel').addEventListener('click', closeCal);
+  $('tabCard').addEventListener('click', () => selectTab('card'));
+  $('tabSize').addEventListener('click', () => selectTab('size'));
+  document.querySelectorAll('input[name="ref"]').forEach(r => r.addEventListener('change', pickRef));
+  $('otherMm').addEventListener('focus', () => { $('refOther').checked = true; pickRef(); });
+  $('otherMm').addEventListener('input', () => { $('refOther').checked = true; pickRef(); });
+  $('diag').addEventListener('input', applyDiag);
+  $('reset').addEventListener('click', () => {
+    try { localStorage.removeItem(STORE); } catch (e) { /* nothing stored */ }
+    chooseScale();
+    closeCal();
+  });
+  $('plate').addEventListener('submit', e => {
+    e.preventDefault();
+    if (mode === 'measure') return;
+    let kind, detail, next;
+    if (mode === 'card') {
+      if (!(refMm > 0)) { setMsg('Type the length in millimetres.', 'warn'); return; }
+      next = y / refMm; kind = 'card';
+      detail = $('refOther').checked ? +refMm.toFixed(1) : null;
+    } else {
+      const inches = parseFloat($('diag').value);
+      if (!(inches >= 3 && inches <= 40)) { setMsg('Type the diagonal in inches, for example 6.7.', 'warn'); return; }
+      next = scr.diag / inches / 25.4; kind = 'size'; detail = inches;
+    }
+    const perInch = next * 25.4;
+    if (!(perInch > 60 && perInch < 330)) {
+      setMsg(mode === 'card'
+        ? 'That scale looks wrong. Check one end sits on the zero line and the red line is on the other end.'
+        : 'That size does not fit this screen. Check the number and try again.', 'warn');
+      return;
+    }
+    pxPerMm = next;
+    src = { kind, detail, saved: true };
+    try { localStorage.setItem(STORE, JSON.stringify({ sig: scr.sig, pxPerMm, kind, detail })); } catch (err) { /* lasts for this visit only */ }
+    closeCal();
+  });
+
+  /* ---------- start ---------- */
+  readScreen();
+  chooseScale();
+  describe();
+
+  new ResizeObserver(() => {
+    const first = !H;
+    W = stage.clientWidth; H = stage.clientHeight;
+    const before = scr.sig;
+    readScreen();
+    if (scr.sig !== before && mode === 'measure') { chooseScale(); describe(); }
+    y = first ? clampY(50 * pxPerMm) : clampY(y);
+    schedule(true);
+  }).observe(stage);
+
+  if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+    navigator.userAgentData.getHighEntropyValues(['model']).then(v => {
+      if (!v || !v.model || src.saved || mode !== 'measure') return;
+      hintedModel = v.model;
+      chooseScale(); describe();
+      if (!touched) y = clampY(50 * pxPerMm);
+      schedule(true);
+    }).catch(() => { /* no model hint: the estimate stands */ });
+  }
+
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load('500 18px "Barlow Condensed"').then(() => schedule(true)).catch(() => {});
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => schedule(true));
+  new MutationObserver(() => schedule(true)).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+  const vv = window.visualViewport;
+  if (vv) {
+    const checkZoom = () => { $('zoomwarn').hidden = Math.abs(vv.scale - 1) < 0.02; };
+    vv.addEventListener('resize', checkZoom);
+    checkZoom();
+  }
+})();
+</script>
+<script>
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
